@@ -16,24 +16,41 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const ROLE={admin:'Admin',vezeto:'Vezető',dolgozo:'Dolgozó'};
 const LT=['Szabadság','Betegszabadság','Igazolt távollét','Egyéb kieső nap'];
 const DEPT=['Raktár','Könyvelés','Beszerzés','Értékesítés'];
+const DEF_IN='Üdvözlünk, {nev}! Köszönjük, hogy megérkeztél, jó munkát kívánunk!';
+const DEF_OUT='Köszönjük, hogy ma is itt voltál, {nev}! További szép napot kívánunk!';
 const PER=20;
-let db=JSON.parse(localStorage[K]||'null'),me=null,page='dash',yr=new Date().getFullYear(),pgs={};
-const sv=()=>localStorage[K]=JSON.stringify(db);
+let db=JSON.parse(localStorage[K]||'null'),me=null,page='dash',yr=new Date().getFullYear(),pgs={},showAllToday=false,qrBanner=null;
+
+const sv=()=>{try{localStorage[K]=JSON.stringify(db)}catch(e){toast('A tárhely megtelt (túl nagy fájl)!')}};
 const log=m=>{db.log.unshift({t:Date.now(),by:me?me.name:'rendszer',m});sv()};
 const U=id=>db.users.find(u=>u.id===id)||{name:'(törölt)',mgrs:[]};
 const mgr=()=>me.role!=='dolgozo',adm=()=>me.role==='admin';
 const vis=u=>!u.id?adm():adm()||u.id===me.id||u.role!=='dolgozo'||!u.mgrs.length||u.mgrs.includes(me.id);
 const VU=()=>db.users.filter(vis);
 const canEd=u=>adm()||u.role!=='admin';
-const toast=t=>{const e=$('#toast');e.textContent=t;e.className='on';setTimeout(()=>e.className='',2200)};
+const toast=(t,ms=2800)=>{const e=$('#toast');e.textContent=t;e.className='on';clearTimeout(e._t);e._t=setTimeout(()=>e.className='',ms)};
 
-function mig(){db.wall=db.wall||(db.chat||[]).map(m=>({id:uid(),u:m.u,t:m.t,m:m.m}));delete db.chat;db.co.df=db.co.df||'ymd';
- db.users.forEach(u=>{u.weekH=u.weekH??40;u.mgrs=u.mgrs||[];u.dept=u.dept||''});sv()}
-function seed(co,admin){db={co,users:[admin],att:[],leaves:[],log:[],wall:[]};mig()}
+function mig(){
+ db.wall=db.wall||(db.chat||[]).map(m=>({id:uid(),u:m.u,t:m.t,m:m.m}));delete db.chat;
+ db.co.df=db.co.df||'ymd';
+ db.co.qrInMsg=db.co.qrInMsg??DEF_IN;
+ db.co.qrOutMsg=db.co.qrOutMsg??DEF_OUT;
+ if(db.co.leaveDoc===undefined)db.co.leaveDoc=null;
+ db.users.forEach(u=>{u.weekH=u.weekH??40;u.mgrs=u.mgrs||[];u.dept=u.dept||''});
+ sv();
+}
+function seed(co,admin){db={co:{qrInMsg:DEF_IN,qrOutMsg:DEF_OUT,leaveDoc:null,...co},users:[admin],att:[],leaves:[],log:[],wall:[]};mig()}
 function demo(){
  const mk=(name,email,role,c,dept)=>({id:uid(),name,email,pw:email.split('@')[0],role,active:true,leave:25,weekH:40,dept,mgrs:[],theme:'light',color:c});
  seed({name:'Demo Kft.',logo:'',qr:uid()+uid(),autoH:12,df:'ymd'},mk('Kovács Anna','admin@demo.hu','admin','#2f6f62',''));
- db.users.push(mk('Szabó Péter','vezeto@demo.hu','vezeto','#3a5a99','Raktár'),mk('Nagy Éva','dolgozo@demo.hu','dolgozo','#a3476b','Raktár'),mk('Tóth Gábor','gabor@demo.hu','dolgozo','#b0702a','Könyvelés'));
+ db.users.push(
+  mk('Szabó Péter','vezeto@demo.hu','vezeto','#3a5a99','Raktár'),
+  mk('Nagy Éva','dolgozo@demo.hu','dolgozo','#a3476b','Raktár'),
+  mk('Tóth Gábor','gabor@demo.hu','dolgozo','#b0702a','Könyvelés'),
+  mk('Horváth Eszter','eszter@demo.hu','dolgozo','#2b7a78','Értékesítés'),
+  mk('Varga Balázs','balazs@demo.hu','dolgozo','#6c5ce7','Beszerzés'),
+  mk('Molnár Zsófia','zsofia@demo.hu','dolgozo','#d97706','Raktár')
+ );
  const d=new Date();let n=0;
  while(n<60){d.setDate(d.getDate()-1);if(d.getDay()&&d.getDay()<6){n++;const ds=ld(d);
   db.users.slice(1).forEach(u=>{if(Math.random()<.9){const s=7+Math.floor(Math.random()*2),e=15+Math.floor(Math.random()*3);
@@ -60,11 +77,11 @@ function login(reg){
  ${reg?'':'<p class="m" style="text-align:center;margin-top:.6rem;font-size:.78rem">Demó: admin@demo.hu / admin · vezeto@demo.hu / vezeto · dolgozo@demo.hu / dolgozo</p>'}</form></div>`}
 function doLogin(e){e.preventDefault();const f=e.target,u=db.users.find(x=>x.email===f.em.value&&x.pw===f.pw.value);
  if(!u)return toast('Hibás e-mail vagy jelszó'),false;if(!u.active)return toast('A fiók szüneteltetve van'),false;
- me=u;page='dash';theme();shell();return false}
+ me=u;page='dash';qrBanner=null;theme();shell();return false}
 function doReg(e){e.preventDefault();const f=e.target,fin=lg=>{
  seed({name:f.co.value,logo:lg,qr:uid()+uid(),autoH:12,df:'ymd'},{id:uid(),name:f.nm.value,email:f.em.value,pw:f.pw.value,role:'admin',active:true,leave:25,weekH:40,dept:'',mgrs:[],theme:'light',color:'#2f6f62'});toast('Cég létrehozva');login()};
  const fl=f.lg.files[0];if(fl){const r=new FileReader();r.onload=()=>fin(r.result);r.readAsDataURL(fl)}else fin('');return false}
-const out=()=>{me=null;login()};
+const out=()=>{me=null;qrBanner=null;login()};
 
 /* ---------- keret ---------- */
 const NAV=[['dash','◧','Áttekintés'],['clock','⏱','Beléptetés'],['att','☰','Munkaidő'],['leave','☀','Szabadság'],['stats','▥','Statisztika','m'],['users','☺','Dolgozók','m'],['log','✎','Napló','a'],['wall','▤','Üzenőfal']];
@@ -76,13 +93,13 @@ function shell(){
  <div class="tools"><input type="color" title="Egyedi szín" value="${me.color}" oninput="setC(this.value)">
  <button class="b g sm" onclick="setT()">${me.theme==='dark'?'☀ Világos':'☾ Sötét'}</button><button class="b g sm" onclick="out()">Kilépés</button></div></div><div id="v"></div></main></div>`;
  view()}
-const go=p=>{page=p;shell();scrollTo(0,0)};
+const go=p=>{page=p;if(p!=='clock')qrBanner=null;shell();scrollTo(0,0)};
 function setC(c){me.color=c;document.documentElement.style.setProperty('--a',c);sv()}
 function setT(){me.theme=me.theme==='dark'?'light':'dark';sv();theme();shell()}
 function view(){$('#ttl').textContent=NAV.find(n=>n[0]===page)[2];$('#v').innerHTML=V[page]();
  if(page==='clock'&&adm()&&window.QRCode&&$('#qr'))new QRCode($('#qr'),{text:db.co.qr,width:200,height:200})}
 
-/* ---------- számítások ---------- */
+/* ---------- számítások és jóváhagyott szabadságok összefésülése ---------- */
 const mine=a=>mgr()?a.filter(x=>vis(U(x.u))):a.filter(x=>x.u===me.id);
 const worked=a=>a.out?f2m(a.out)-f2m(a.in):0;
 const dm=id=>(U(id).weekH??40)*12;               // napi perc = heti óra / 5 * 60
@@ -93,6 +110,33 @@ const tag=s=>`<span class="tag ${s==='jóváhagyva'?'ok':s==='elutasítva'?'no':
 const opts=(arr,v)=>arr.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('');
 const uopts=()=>VU().filter(u=>u.active).map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('');
 
+/* 5. Jóváhagyott szabadságok automatikus beépítése a munkaidő/áttekintés listába */
+function expandApprovedLeaves(list){
+ const out=[];
+ for(const l of list){
+  if(l.status!=='jóváhagyva')continue;
+  const start=new Date(l.from+'T12:00'),end=new Date(l.to+'T12:00');
+  // biztonsági limit (max 366 nap egy tételnél)
+  let guard=0;
+  for(const d=new Date(start);d<=end && guard<366;d.setDate(d.getDate()+1),guard++){
+   const w=d.getDay();
+   if(w&&w<6){
+    const ds=ld(d);
+    out.push({id:'lv_'+l.id+'_'+ds,leaveId:l.id,u:l.u,d:ds,isLeave:true,leaveType:l.type,note:l.note||''});
+   }
+  }
+ }
+ return out;
+}
+function combinedAtt(yearFilter=null){
+ const real=mine(db.att).filter(a=>!yearFilter||a.d.startsWith(yearFilter));
+ const lvs=expandApprovedLeaves(mine(db.leaves)).filter(x=>!yearFilter||x.d.startsWith(yearFilter));
+ // Ha az adott napon már van tényleges jelenlét, azt preferáljuk, különben a jóváhagyott távollétet mutatjuk
+ const existingKeys=new Set(real.map(a=>a.u+'|'+a.d));
+ const filteredLvs=lvs.filter(x=>!existingKeys.has(x.u+'|'+x.d));
+ return [...real,...filteredLvs].sort(byD);
+}
+
 /* ---------- lapozó és lista ---------- */
 const sp=(k,n)=>{pgs[k]=n;view()};
 const slice=(k,a)=>{const pc=Math.max(1,Math.ceil(a.length/PER)),c=Math.min(pgs[k]||1,pc);return a.slice((c-1)*PER,c*PER)};
@@ -102,46 +146,119 @@ function pager(k,n){const pc=Math.ceil(n/PER);if(pc<2)return'';const c=Math.min(
  return h+`<button class="pb" ${c>=pc?'disabled':''} onclick="sp('${k}',${c+1})" aria-label="Következő oldal">›</button></div><div class="m" style="text-align:center">${n} bejegyzés · ${c}/${pc}. oldal</div>`}
 function lst(k,a,Hd_,f,nm,ed){const rows=slice(k,a);
  return `<div class="al ${nm?'':'nn'} ${ed?'ed':''}"><div class="ar ah"><span class="d">${Hd_[0]}</span>${nm?`<span class="n">${Hd_[1]}</span>`:''}<span class="t">${Hd_[2]}</span><span class="w">${Hd_[3]}</span><span class="o">${Hd_[4]}</span></div>
- ${rows.map(x=>{const c=f(x);return `<div class="ar"><span class="d">${c.d}</span>${nm?`<span class="n">${c.n}</span>`:''}<span class="t">${c.t}</span><span class="w">${c.w}</span><span class="o">${c.o}</span>${ed&&c.x?`<span class="x">${c.x}</span>`:''}</div>`}).join('')||'<p class="m" style="padding:1rem 0">Nincs adat.</p>'}</div>${pager(k,a.length)}`}
+ ${rows.map(x=>{const c=f(x);return `<div class="ar ${x.isLeave?'is-leave':''}"><span class="d">${c.d}</span>${nm?`<span class="n">${c.n}</span>`:''}<span class="t">${c.t}</span><span class="w">${c.w}</span><span class="o">${c.o}</span>${ed?`<span class="x">${c.x||''}</span>`:''}</div>`}).join('')||'<p class="m" style="padding:1rem 0">Nincs adat.</p>'}</div>${pager(k,a.length)}`}
 const AH=['Dátum','Dolgozó','Munkaidő','Ledolgozott','Túlóra'];
-const af=x=>{const w=worked(x),o=w-dm(x.u);return{d:`<b>${fd(x.d)}</b><small>${wk(x.d)}</small>`,n:esc(U(x.u).name),
+const af=x=>{
+ if(x.isLeave){
+  return{
+   d:`<b>${fd(x.d)}</b><small>${wk(x.d)}</small>`,
+   n:esc(U(x.u).name),
+   t:`<span class="tag lv">☀ ${esc(x.leaveType)}</span>${x.note?`<small>${esc(x.note)}</small>`:''}`,
+   w:'Igazolt nap',
+   o:`<span class="m">0:00</span>`,
+   x:`<span class="m" title="Szabadság menüből automatikusan szinkronizálva" style="font-size:.78rem">Auto</span>`
+  };
+ }
+ const w=worked(x),o=w-dm(x.u);
+ return{d:`<b>${fd(x.d)}</b><small>${wk(x.d)}</small>`,n:esc(U(x.u).name),
  t:`${x.in} <i>→</i> ${x.out||'<em class="tag wa">nyitott</em>'}`,w:x.out?Hd(w):'–',o:x.out?`<em class="ch ${o<0?'no':'ok'}">${Hc(o)}</em>`:'',
  x:`<button class="ib" aria-label="Szerkesztés" onclick="editA('${x.id}')">✎</button><button class="ib d" aria-label="Törlés" onclick="delA('${x.id}')">🗑</button>`}};
-const byD=(a,b)=>b.d.localeCompare(a.d)||b.in.localeCompare(a.in);
+const byD=(a,b)=>b.d.localeCompare(a.d)||(b.in||'00:00').localeCompare(a.in||'00:00');
 
 /* ---------- nézetek ---------- */
 const V={
 dash(){const t=td(),act=db.att.filter(a=>a.d===t);
- if(!mgr()){const a=act.find(x=>x.u===me.id),n=db.att.filter(x=>x.u===me.id&&x.d.startsWith(yr)).sort(byD);
-  return `<div class="grid"><button class="kpi tap" onclick="go('clock')"><span class="m">Ma</span><b>${a?(a.out?'Lezárva':'Bent vagy'):'Nem kezdted el'}</b><span class="m">${a?a.in+(a.out?' → '+a.out:''):'Koppints a kezdéshez'}</span></button>
+ if(!mgr()){
+  const a=act.find(x=>x.u===me.id);
+  const myTodayLeave=db.leaves.find(l=>l.u===me.id&&l.status==='jóváhagyva'&&l.from<=t&&l.to>=t);
+  const n=combinedAtt(String(yr));
+  return `<div class="grid">
+  <button class="kpi tap" onclick="go('clock')"><span class="m">Ma</span><b>${a?(a.out?'Lezárva':'Bent vagy'):myTodayLeave?esc(myTodayLeave.type):'Nem kezdted el'}</b><span class="m">${a?a.in+(a.out?' → '+a.out:''):myTodayLeave?'Jóváhagyott távollét':'Koppints a kezdéshez'}</span></button>
   <div class="kpi"><span class="m">Szabadság hátra</span><b>${me.leave-used(me.id)} nap</b><span class="m">${used(me.id)} kivéve / ${me.leave}</span></div>
   <div class="kpi"><span class="m">Túlóra összesen</span><b>${Hl(ot(me.id))}</b><span class="m">${me.weekH} óra / hét</span></div></div>
   <div class="card"><h2>Utolsó napok</h2>${lst('l',n,AH,af,false,false)}</div>`}
+
  const emp=VU().filter(u=>u.active),inn=u=>act.find(a=>a.u===u.id),away=u=>db.leaves.find(l=>l.u===u.id&&l.status==='jóváhagyva'&&l.from<=t&&l.to>=t),al=late();
+ /* 6. Mai állapot lista max 5 fő + lenyitható gomb */
+ const hasMore=emp.length>5;
+ const visibleEmp=(hasMore&&!showAllToday)?emp.slice(0,5):emp;
+ const doc=db.co.leaveDoc;
+
  return `${al.map(a=>`<div class="alert"><span>⚠ <b>${esc(U(a.u).name)}</b> nem zárta le a(z) ${fd(a.d)} napját (kezdés: ${a.in}).</span><button class="b sm np" onclick="editA('${a.id}')">Javítás</button></div>`).join('')}
  <div class="grid"><div class="kpi"><span class="m">Bent van</span><b>${emp.filter(u=>inn(u)&&!inn(u).out).length}</b></div>
  <div class="kpi"><span class="m">Még nem kezdte el</span><b>${emp.filter(u=>!inn(u)&&!away(u)).length}</b></div>
- <div class="kpi"><span class="m">Távol</span><b>${emp.filter(away).length}</b></div>
+ <div class="kpi"><span class="m">Távol (szabadság / beteg)</span><b>${emp.filter(away).length}</b></div>
  <div class="kpi"><span class="m">Függő kérelem</span><b>${mine(db.leaves).filter(l=>l.status==='függőben').length}</b></div></div>
- <div class="card"><h2>Mai állapot</h2>${emp.map(u=>{const a=inn(u);return `<div class="pr"><div><b>${esc(u.name)}</b>${u.dept?`<div class="m">${esc(u.dept)}</div>`:''}</div>
- <span class="m">${a?a.in+' → '+(a.out||'–'):''}</span>${a?(a.out?'<span class="tag">Hazament</span>':'<span class="tag ok">Bent</span>'):away(u)?'<span class="tag wa">Távol</span>':'<span class="tag no">Nincs itt</span>'}</div>`}).join('')}</div>
- <div class="card"><h2>Érkezések visszanézése</h2><div class="row"><div><label>Év (3 évre visszamenőleg)</label><select onchange="yr=+this.value;pgs.h=1;view()">${[0,1,2].map(i=>{const y=new Date().getFullYear()-i;return `<option ${y===yr?'selected':''}>${y}</option>`}).join('')}</select></div></div>
- ${lst('h',mine(db.att).filter(a=>a.d.startsWith(yr)).sort(byD),AH,af,true,true)}</div>`},
+
+ <div class="card"><h2>Mai állapot <span class="m" style="font-weight:400">(${emp.length} fő)</span></h2>
+ ${visibleEmp.map(u=>{
+  const a=inn(u),lv=away(u);
+  return `<div class="pr"><div><b>${esc(u.name)}</b>${u.dept?`<div class="m">${esc(u.dept)}</div>`:''}</div>
+  <span class="m">${a?a.in+' → '+(a.out||'–'):lv?esc(lv.type):''}</span>
+  ${a?(a.out?'<span class="tag">Hazament</span>':'<span class="tag ok">Bent</span>'):lv?`<span class="tag lv">☀ ${esc(lv.type)}</span>`:'<span class="tag no">Nincs itt</span>'}</div>`
+ }).join('')}
+ ${hasMore?`<button type="button" class="more-btn np" onclick="showAllToday=!showAllToday;view()">
+  ${showAllToday?'▲ Kevesebb megjelenítése':`▼ Több megjelenítése (+${emp.length-5} fő)`}
+ </button>`:''}
+ </div>
+
+ <!-- 4. Szabadság nyomtatvány feltöltése (Drag & Drop, 1 fájl, felülírás) -->
+ <div class="card np">
+  <h2>Szabadság nyomtatvány feltöltése</h2>
+  <p class="m" style="margin-bottom:.8rem">A feltöltött sablon a <b>Szabadság</b> menüpont „Nyomtatás” gombjával minden dolgozó számára közvetlenül kinyomtatható. Új fájl feltöltése automatikusan felülírja a korábbit.</p>
+  <div class="dropzone" id="dz" onclick="$('#docInp').click()" ondragover="dzOver(event,true)" ondragleave="dzOver(event,false)" ondrop="dzDrop(event)">
+   <input type="file" id="docInp" hidden accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp,.txt" onchange="handleDocFile(this.files[0])">
+   <span class="dz-ico">📄</span>
+   <p>${doc?'Kattints vagy húzz ide egy új fájlt a jelenlegi felülírásához':'Húzd ide a szabadság nyomtatványt, vagy kattints a tallózáshoz'}</p>
+   <small>PDF, Word (.doc/.docx) vagy képformátum · Egyszerre 1 dokumentum tárolható</small>
+  </div>
+  ${doc?`<div class="file-pill">
+   <div class="fp-info">
+    <span style="font-size:1.4rem">📎</span>
+    <div>
+     <div class="fp-name">${esc(doc.name)}</div>
+     <div class="m" style="font-size:.78rem">Feltöltve: ${fdt(doc.uploadedAt)} · ${esc(doc.by)} (${Math.max(1,Math.round(doc.size/1024))} KB)</div>
+    </div>
+   </div>
+   <div class="fp-acts">
+    <button type="button" class="b g sm" onclick="printLeaveForm()">🖨 Nyomtatás / Megnyitás</button>
+    <button type="button" class="ib d" aria-label="Nyomtatvány törlése" onclick="delLeaveDoc()">🗑</button>
+   </div>
+  </div>`:''}
+ </div>
+
+ <div class="card"><h2>Érkezések és távollétek visszanézése</h2><div class="row"><div><label>Év (3 évre visszamenőleg)</label><select onchange="yr=+this.value;pgs.h=1;view()">${[0,1,2].map(i=>{const y=new Date().getFullYear()-i;return `<option ${y===yr?'selected':''}>${y}</option>`}).join('')}</select></div></div>
+ ${lst('h',combinedAtt(String(yr)),AH,af,true,true)}</div>`},
 
 clock(){const a=db.att.find(x=>x.u===me.id&&x.d===td()),st=a&&!a.out;
  return `<div class="card" style="text-align:center"><h2>${st?'Munka befejezése':'Munka kezdése'}</h2>
  <p class="m" style="margin-bottom:1rem">Olvasd be a faliújságon lévő QR kódot a telefonoddal.</p>
- <button class="b" onclick="scan()">QR kód beolvasása</button> <button class="b g" onclick="stamp('${db.co.qr}')">Szimulált beolvasás</button><br><video id="vd" hidden playsinline></video></div>
+ <button class="b" onclick="scan()">QR kód beolvasása</button> <button class="b g" onclick="stamp('${db.co.qr}')">Szimulált beolvasás</button><br><video id="vd" hidden playsinline></video>
+ ${qrBanner?`<div class="qr-msg"><b>${esc(qrBanner.text)}</b><span>Időpont: ${qrBanner.time}</span></div>`:''}
+ </div>
+ ${mgr()?`<div class="card np"><h2>QR kód beolvasási üzenetek szerkesztése</h2>
+ <p class="m" style="margin-bottom:.6rem">Használd a <code>{nev}</code> kódot, ha szeretnéd, hogy a rendszer automatikusan beírja a dolgozó nevét.</p>
+ <form onsubmit="return saveQrMsgs(event)">
+  <label>Üdvözlő üzenet munkakezdéskor (érkezés)</label>
+  <input name="inMsg" required value="${esc(db.co.qrInMsg)}">
+  <label>Elköszönő üzenet munka befejezésekor (távozás)</label>
+  <input name="outMsg" required value="${esc(db.co.qrOutMsg)}">
+  <div style="margin-top:.9rem;display:flex;gap:.5rem;flex-wrap:wrap">
+   <button class="b">Szövegek mentése</button>
+   <button type="button" class="b g" onclick="resetQrMsgs()">Alapértelmezett visszaállítása</button>
+  </div>
+ </form></div>`:''}
  ${adm()?`<div class="card np" style="text-align:center"><h2>A cég QR kódja</h2><div id="qr"></div><p class="m">Nyomtasd ki és tedd ki a bejáratnál.</p><button class="b" onclick="print()">Nyomtatás</button></div>`:''}`},
 
 att(){return `${mgr()?`<div class="card np"><h2>Be- és kijelentkezés manuális rögzítése</h2><form class="row" onsubmit="return man(event)">
  <div><label>Dolgozó</label><select name="u">${uopts()}</select></div><div><label>Dátum</label><input type="date" name="d" value="${td()}" required></div>
  <div><label>Érkezés</label><input type="time" name="i" required></div><div><label>Távozás</label><input type="time" name="o"></div>
  <div><label>Indoklás</label><input name="r" required></div><button class="b">Mentés</button></form></div>`:''}
- <div class="card"><h2>Munkaidő-nyilvántartás${mgr()?'':' – '+esc(me.name)}</h2>${lst('a',mine(db.att).sort(byD),AH,af,mgr(),mgr())}</div>
+ <div class="card"><h2>Munkaidő-nyilvántartás${mgr()?'':' – '+esc(me.name)}</h2>${lst('a',combinedAtt(),AH,af,mgr(),mgr())}</div>
  <div class="card"><h2>Túlóra összesen</h2>${(mgr()?VU():[me]).map(u=>`<div class="pr"><span>${esc(u.name)} <span class="m">· ${u.weekH} ó/hét</span></span><em class="ch ${ot(u.id)<0?'no':'ok'}">${Hl(ot(u.id))}</em></div>`).join('')}</div>`},
 
 leave(){const ls=mine(db.leaves).sort((a,b)=>b.from.localeCompare(a.from));
+ const doc=db.co.leaveDoc;
  const lf=l=>({d:`<b>${fd(l.from)}</b><small>– ${fd(l.to)}</small>`,n:esc(U(l.u).name),t:l.type+(l.note?`<small>${esc(l.note)}</small>`:''),w:wd(l.from,l.to)+' nap',o:tag(l.status),
   x:mgr()&&l.status==='függőben'?`<button class="ib ok" aria-label="Jóváhagyás" onclick="dec('${l.id}','jóváhagyva')">✓</button><button class="ib d" aria-label="Elutasítás" onclick="dec('${l.id}','elutasítva')">✕</button>`:''});
  return `<div class="grid">${(mgr()?VU().filter(u=>u.active):[me]).map(u=>`<div class="kpi"><span class="m">${esc(u.name)}</span><b>${u.leave-used(u.id)} nap</b>
@@ -150,8 +267,16 @@ leave(){const ls=mine(db.leaves).sort((a,b)=>b.from.localeCompare(a.from));
  ${mgr()?`<div><label>Dolgozó</label><select name="u">${uopts()}</select></div>`:''}
  <div><label>Típus</label><select name="t">${opts(LT)}</select></div><div><label>-tól</label><input type="date" name="f" required></div><div><label>-ig</label><input type="date" name="e" required></div>
  <div><label>Megjegyzés</label><input name="n"></div><button class="b">${mgr()?'Rögzítés':'Beküldés'}</button></form></div>
- <div class="card"><div style="display:flex;justify-content:space-between;align-items:flex-start"><h2>Szabadságok és távollétek</h2><button class="b g sm np" onclick="print()">Nyomtatás</button></div>
- ${lst('s',ls,['Időszak','Dolgozó','Típus','Napok','Állapot'],lf,mgr(),mgr())}</div>`},
+ <div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;margin-bottom:.6rem">
+   <div>
+    <h2 style="margin-bottom:.1rem">Szabadságok és távollétek</h2>
+    ${doc?`<div class="m" style="font-size:.8rem">Elérhető nyomtatvány: <b>${esc(doc.name)}</b></div>`:''}
+   </div>
+   <button class="b g sm np" onclick="printLeaveForm()">🖨 ${doc?'Szabadság nyomtatvány nyomtatása':'Nyomtatás'}</button>
+  </div>
+  ${lst('s',ls,['Időszak','Dolgozó','Típus','Napok','Állapot'],lf,mgr(),mgr())}
+ </div>`},
 
 stats(){const mo=['J','F','M','Á','M','J','J','A','Sz','O','N','D'],A=mine(db.att).filter(a=>a.out),
  per=mo.map((_,i)=>A.filter(a=>a.d.startsWith(yr+'-'+p2(i+1))).reduce((s,a)=>s+worked(a),0)),mx=Math.max(...per,1);
@@ -179,11 +304,116 @@ wall(){return `${mgr()?`<div class="card np"><h2>Új közlemény</h2><form onsub
 /* ---------- műveletek ---------- */
 const closeD=()=>$('#dlg').close();
 const acts=`<div class="acts"><button type="button" class="b g" onclick="closeD()">Mégse</button><button class="b">Mentés</button></div>`;
-function stamp(code){if(code!==db.co.qr)return toast('Érvénytelen QR kód');
- const a=db.att.find(x=>x.u===me.id&&x.d===td());
- if(!a){db.att.push({id:uid(),u:me.id,d:td(),in:hm(),out:''});toast('Munkakezdés rögzítve: '+hm())}
- else if(!a.out){a.out=hm();toast('Munkavégzés lezárva: '+hm())}else toast('Mára már lezártad a munkaidőt');
- sv();view()}
+const formatQrText=tpl=>(tpl||'').replace(/\{nev\}/gi,me.name);
+
+function stamp(code){
+ if(code!==db.co.qr)return toast('Érvénytelen QR kód');
+ const a=db.att.find(x=>x.u===me.id&&x.d===td()),now=hm();
+ if(!a){
+  db.att.push({id:uid(),u:me.id,d:td(),in:now,out:''});
+  const msg=formatQrText(db.co.qrInMsg);
+  qrBanner={text:msg,time:now};
+  toast(msg,4200);
+ }
+ else if(!a.out){
+  a.out=now;
+  const msg=formatQrText(db.co.qrOutMsg);
+  qrBanner={text:msg,time:now};
+  toast(msg,4200);
+ }
+ else{
+  qrBanner={text:`Mára már lezártad a munkaidőt (${a.in} – ${a.out}).`,time:now};
+  toast('Mára már lezártad a munkaidőt');
+ }
+ sv();view();
+}
+
+function saveQrMsgs(e){
+ e.preventDefault();
+ const f=e.target;
+ db.co.qrInMsg=f.inMsg.value.trim()||DEF_IN;
+ db.co.qrOutMsg=f.outMsg.value.trim()||DEF_OUT;
+ log('QR beolvasási üzenetek módosítva');
+ sv();view();toast('Üzenetek elmentve');
+ return false;
+}
+function resetQrMsgs(){
+ db.co.qrInMsg=DEF_IN;
+ db.co.qrOutMsg=DEF_OUT;
+ log('QR beolvasási üzenetek visszaállítva');
+ sv();view();toast('Alapértelmezett szövegek visszaállítva');
+}
+
+/* 4. Szabadság nyomtatvány feltöltés (Drag & Drop + felülírás) és nyomtatás */
+function dzOver(e,state){
+ e.preventDefault();
+ const dz=$('#dz');
+ if(dz)dz.classList.toggle('drag',state);
+}
+function dzDrop(e){
+ e.preventDefault();
+ dzOver(e,false);
+ const files=e.dataTransfer?.files;
+ if(!files||!files.length)return;
+ if(files.length>1)toast('Egyszerre csak 1 fájl tölthető fel – az első fájlt használjuk.');
+ handleDocFile(files[0]);
+}
+function handleDocFile(file){
+ if(!file)return;
+ if(file.size>4*1024*1024)return toast('A fájl túl nagy (maximum 4 MB engedélyezett).');
+ const hadPrev=!!db.co.leaveDoc;
+ const r=new FileReader();
+ r.onload=()=>{
+  db.co.leaveDoc={
+   name:file.name,
+   type:file.type||'application/octet-stream',
+   size:file.size,
+   data:r.result,
+   uploadedAt:Date.now(),
+   by:me.name
+  };
+  log(hadPrev?`Szabadság nyomtatvány felülírva: ${file.name}`:`Szabadság nyomtatvány feltöltve: ${file.name}`);
+  sv();view();
+  toast(hadPrev?'Korábbi nyomtatvány felülírva!':'Szabadság nyomtatvány feltöltve!');
+ };
+ r.readAsDataURL(file);
+}
+function delLeaveDoc(){
+ if(!db.co.leaveDoc||!confirm('Biztosan törlöd a feltöltött szabadság nyomtatványt?'))return;
+ const nm=db.co.leaveDoc.name;
+ db.co.leaveDoc=null;
+ log(`Szabadság nyomtatvány törölve: ${nm}`);
+ sv();view();toast('Nyomtatvány törölve');
+}
+function printLeaveForm(){
+ const doc=db.co.leaveDoc;
+ if(!doc){
+  print();
+  return;
+ }
+ // Kép vagy PDF esetén új ablakban megnyitja és automatikusan meghívja a nyomtatást
+ if(doc.type.startsWith('image/')){
+  const w=window.open('','_blank');
+  if(!w)return toast('A böngésző blokkolta a felugró ablakot – engedélyezd a nyomtatáshoz!');
+  w.document.write(`<!DOCTYPE html><html><head><title>${esc(doc.name)}</title><style>body{margin:0;display:flex;justify-content:center;align-items:center}img{max-width:100%;height:auto}</style></head><body><img src="${doc.data}" onload="window.print()"></body></html>`);
+  w.document.close();
+ }else if(doc.type==='application/pdf'){
+  const w=window.open('','_blank');
+  if(!w)return toast('A böngésző blokkolta a felugró ablakot – engedélyezd a nyomtatáshoz!');
+  w.document.write(`<!DOCTYPE html><html><head><title>${esc(doc.name)}</title><style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:0}</style></head><body><iframe src="${doc.data}" onload="setTimeout(()=>window.print(),400)"></iframe></body></html>`);
+  w.document.close();
+ }else{
+  // Egyéb formátumoknál (pl. .docx) letöltést indít
+  const a=document.createElement('a');
+  a.href=doc.data;
+  a.download=doc.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  toast('Nyomtatvány letöltve: '+doc.name);
+ }
+}
+
 async function scan(){if(!('BarcodeDetector'in window))return toast('A böngésző nem támogatja – használd a szimulált beolvasást');
  try{const v=$('#vd'),s=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}),d=new BarcodeDetector({formats:['qr_code']});v.hidden=false;v.srcObject=s;await v.play();
  const t=setInterval(async()=>{const r=await d.detect(v);if(r.length){clearInterval(t);s.getTracks().forEach(x=>x.stop());stamp(r[0].rawValue)}},400)}catch{toast('Nincs kamera-hozzáférés')}}
@@ -191,18 +421,18 @@ function man(e){e.preventDefault();const f=e.target,a=db.att.find(x=>x.u===f.u.v
  if(f.o.value&&f.o.value<=f.i.value)return toast('A távozás legyen az érkezés után'),false;
  if(a){a.in=f.i.value;a.out=f.o.value||''}else db.att.push({id:uid(),u:f.u.value,d:f.d.value,in:f.i.value,out:f.o.value||''});
  log(`Munkaidő: ${U(f.u.value).name}, ${fd(f.d.value)}, ${f.i.value}–${f.o.value||'nyitott'} (${f.r.value})`);view();toast('Mentve');return false}
-function editA(id){const a=db.att.find(x=>x.id===id);
+function editA(id){const a=db.att.find(x=>x.id===id);if(!a)return;
  $('#dlg').innerHTML=`<form onsubmit="return saveA(event,'${id}')"><h2>Bejegyzés szerkesztése</h2><p class="m">${esc(U(a.u).name)} · ${fd(a.d)}</p>
  <div class="row2"><div><label>Érkezés</label><input type="time" name="i" required value="${a.in}"></div><div><label>Távozás</label><input type="time" name="o" value="${a.out||''}"></div></div>
  <label>Indoklás</label><input name="r" required>${acts}</form>`;$('#dlg').showModal()}
 function saveA(e,id){e.preventDefault();const f=e.target,a=db.att.find(x=>x.id===id);
  if(f.o.value&&f.o.value<=f.i.value)return toast('A távozás legyen az érkezés után'),false;
  log(`Módosítás: ${U(a.u).name}, ${fd(a.d)}: ${a.in}–${a.out||'–'} → ${f.i.value}–${f.o.value||'–'} (${f.r.value})`);a.in=f.i.value;a.out=f.o.value;sv();closeD();view();toast('Mentve');return false}
-function delA(id){const a=db.att.find(x=>x.id===id);if(!confirm('Biztosan törlöd?'))return;log(`Törölt bejegyzés: ${U(a.u).name}, ${fd(a.d)}`);db.att=db.att.filter(x=>x!==a);sv();view()}
+function delA(id){const a=db.att.find(x=>x.id===id);if(!a||!confirm('Biztosan törlöd?'))return;log(`Törölt bejegyzés: ${U(a.u).name}, ${fd(a.d)}`);db.att=db.att.filter(x=>x!==a);sv();view()}
 function req(e){e.preventDefault();const f=e.target,u=f.u?f.u.value:me.id;if(f.e.value<f.f.value)return toast('A vég nem lehet a kezdet előtt'),false;
  const l={id:uid(),u,from:f.f.value,to:f.e.value,type:f.t.value,status:mgr()?'jóváhagyva':'függőben',note:f.n.value};db.leaves.push(l);
- if(mgr())log(`Távollét rögzítve: ${U(u).name}, ${l.type}, ${fd(l.from)} – ${fd(l.to)}`);sv();view();toast(mgr()?'Rögzítve':'Kérelem elküldve');return false}
-function dec(id,s){const l=db.leaves.find(x=>x.id===id);l.status=s;log(`${s}: ${U(l.u).name}, ${fd(l.from)} – ${fd(l.to)}`);view()}
+ if(mgr())log(`Távollét rögzítve: ${U(u).name}, ${l.type}, ${fd(l.from)} – ${fd(l.to)}`);sv();view();toast(mgr()?'Rögzítve és megjelenítve a munkaidőben':'Kérelem elküldve');return false}
+function dec(id,s){const l=db.leaves.find(x=>x.id===id);l.status=s;log(`${s}: ${U(l.u).name}, ${fd(l.from)} – ${fd(l.to)}`);sv();view();toast(s==='jóváhagyva'?'Jóváhagyva (munkaidőben rögzítve)':'Elutasítva')}
 
 function openU(id){const u=id?U(id):{role:'dolgozo',weekH:40,leave:25,dept:'',mgrs:[]},cust=u.dept&&!DEPT.includes(u.dept);
  $('#dlg').innerHTML=`<form onsubmit="return saveU(event,'${id||''}')"><h2>${id?'Dolgozó szerkesztése':'Új dolgozó'}</h2>
