@@ -26,8 +26,10 @@ label{display:block;font-size:.85rem;color:var(--m);margin:.7rem 0 .25rem}
 nav{background:var(--s);border-right:1px solid var(--l);padding:1.2rem .8rem;position:sticky;top:0;height:100vh;overflow:auto}
 nav .brand{display:flex;gap:.7rem;align-items:center;padding:.2rem .6rem 1.2rem;font-weight:600}
 nav .brand img{height:34px;max-width:100px;object-fit:contain}
-nav a{display:flex;gap:.6rem;align-items:center;padding:.6rem .8rem;border-radius:10px;color:var(--m);text-decoration:none;cursor:pointer;margin-bottom:2px}
+nav a{display:flex;gap:.6rem;align-items:center;padding:.6rem .8rem;border-radius:10px;color:var(--m);text-decoration:none;cursor:pointer;margin-bottom:2px;position:relative}
 nav a:hover{background:var(--s2)}nav a.on{background:var(--a);color:#fff}
+nav a .nav-badge{margin-left:auto;background:var(--bad);color:#fff;font-size:.72rem;font-weight:700;min-width:20px;height:20px;padding:0 6px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;line-height:1;box-shadow:0 2px 6px #0003}
+nav a.on .nav-badge{background:#fff;color:var(--a)}
 main{padding:1.5rem clamp(1rem,3vw,2.5rem);max-width:1200px;width:100%}
 .top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;margin-bottom:1.4rem}
 .tools{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap}
@@ -98,9 +100,30 @@ video{width:100%;max-width:320px;border-radius:12px;margin-top:.8rem}
 .pg{display:flex;justify-content:center;gap:.4rem;margin:1rem 0 .3rem}
 .pb{min-width:42px;height:42px;border-radius:12px;border:1px solid var(--l);background:var(--s);cursor:pointer;font-weight:600;font-size:1rem}
 .pb.on{background:var(--a);color:#fff;border-color:var(--a)}.pb:disabled{opacity:.35;cursor:default}
-/* üzenőfal */
+
+/* üzenőfal, szavazás és visszaigazolás */
+.post.unread-post{border-left:4px solid var(--a)}
 .post p{margin-top:.6rem;white-space:normal}.ph{display:flex;justify-content:space-between;gap:.6rem;align-items:flex-start}
 textarea{resize:vertical}
+.wall-tabs{display:flex;gap:.5rem;margin-bottom:.8rem;flex-wrap:wrap}
+.wall-tab{background:var(--s2);color:var(--t);border:1px solid var(--l);border-radius:10px;padding:.45rem .95rem;cursor:pointer;font-weight:500;font-size:.9rem}
+.wall-tab.on{background:var(--a);color:#fff;border-color:var(--a)}
+.poll-opt-row{display:flex;gap:.45rem;align-items:center;margin-bottom:.45rem}
+.poll-box{margin-top:.9rem;display:flex;flex-direction:column;gap:.5rem}
+.poll-choice{position:relative;overflow:hidden;border:1px solid var(--l);background:var(--s);border-radius:11px;padding:.65rem .85rem;text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:.6rem;min-height:44px;transition:border-color .15s}
+.poll-choice:hover{border-color:var(--a)}
+.poll-choice.voted{border-color:var(--a);font-weight:600}
+.poll-choice .pfill{position:absolute;left:0;top:0;bottom:0;background:color-mix(in srgb,var(--a) 15%,transparent);z-index:0;transition:width .25s ease}
+.poll-choice .plbl,.poll-choice .pcnt{position:relative;z-index:1}
+.poll-choice .pcnt{font-size:.82rem;color:var(--m);white-space:nowrap}
+.ack-bar{margin-top:.9rem;padding-top:.75rem;border-top:1px solid var(--l);display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap}
+.ack-done{display:inline-flex;align-items:center;gap:.4rem;color:var(--ok);font-weight:600;font-size:.9rem}
+.mgr-stats{margin-top:.85rem;padding-top:.75rem;border-top:1px dashed var(--l)}
+.mgr-stats summary{cursor:pointer;font-size:.85rem;font-weight:600;color:var(--a);list-style:none;display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.mgr-stats summary::-webkit-details-marker{display:none}
+.mgr-detail-grid{margin-top:.65rem;background:var(--s2);border-radius:10px;padding:.75rem;font-size:.85rem;display:grid;gap:.55rem}
+.mgr-detail-grid div b{display:block;font-size:.78rem;color:var(--m);margin-bottom:.15rem}
+
 /* ablak */
 dialog{border:1px solid var(--l);border-radius:18px;background:var(--s);color:var(--t);padding:1.4rem;width:min(520px,calc(100% - 1.5rem));max-height:90vh;overflow:auto;margin:auto}
 dialog::backdrop{background:#0009}
@@ -114,6 +137,7 @@ nav{position:fixed;bottom:0;left:0;right:0;top:auto;height:auto;display:flex;ove
 nav .brand{display:none}
 nav a{flex:1 0 auto;min-width:70px;min-height:60px;flex-direction:column;justify-content:center;gap:.1rem;margin:0;padding:.3rem .5rem;font-size:.72rem;white-space:nowrap;text-align:center}
 nav a span:first-child{font-size:1.8rem;line-height:1}
+nav a .nav-badge{position:absolute;top:5px;right:8px;margin:0;min-width:18px;height:18px;font-size:.68rem;padding:0 5px}
 main{padding:.9rem .85rem 7rem}
 h1{font-size:1.35rem}.card{padding:1rem}
 .grid{grid-template-columns:1fr 1fr;gap:.7rem}.kpi{padding:.9rem}.kpi b{font-size:1.4rem}

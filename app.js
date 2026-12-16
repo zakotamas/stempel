@@ -20,7 +20,7 @@ const DEF_IN='Üdvözlünk, {nev}! Köszönjük, hogy megérkeztél, jó munkát
 const DEF_OUT='Köszönjük, hogy ma is itt voltál, {nev}! További szép napot kívánunk!';
 const XL_HEADERS=['Név','E-mail','Szerepkör','Részleg','Heti óra','Műszakkezdés','Műszakvége','Éves szabadság','Dátum','Érkezés','Távozás','Távollét típus','Távollét tól','Távollét ig','Távollét státusz','Megjegyzés'];
 const PER=20;
-let db=JSON.parse(localStorage[K]||'null'),me=null,page='dash',yr=new Date().getFullYear(),pgs={},showAllToday=false,qrBanner=null;
+let db=JSON.parse(localStorage[K]||'null'),me=null,page='dash',yr=new Date().getFullYear(),pgs={},showAllToday=false,qrBanner=null,wallMode='post';
 
 const sv=()=>{try{localStorage[K]=JSON.stringify(db)}catch(e){toast('A tárhely megtelt (túl nagy fájl)!')}};
 const log=m=>{db.log.unshift({t:Date.now(),by:me?me.name:'rendszer',m});sv()};
@@ -39,6 +39,17 @@ const toast=(t,ms=2800)=>{const e=$('#toast');e.textContent=t;e.className='on';c
 
 function mig(){
  db.wall=db.wall||(db.chat||[]).map(m=>({id:uid(),u:m.u,t:m.t,m:m.m}));delete db.chat;
+ db.wall.forEach(p=>{
+  p.type=p.type||'post';
+  p.reads=p.reads||{};
+  if(p.type==='poll'){
+   p.opts=Array.isArray(p.opts)&&p.opts.length?p.opts:['Ott leszek','Nem leszek ott'];
+   p.votes=p.votes||{};
+   p.multi=!!p.multi;
+  }else{
+   p.acks=p.acks||{};
+  }
+ });
  db.co.df=db.co.df||'ymd';
  db.co.qrInMsg=db.co.qrInMsg??DEF_IN;
  db.co.qrOutMsg=db.co.qrOutMsg??DEF_OUT;
@@ -70,8 +81,43 @@ function demo(){
    db.att.push({id:uid(),u:u.id,d:ds,in:`0${s}:${['00','15','30'][n%3]}`,out:`${e}:${['00','20','45'][n%3]}`})}})}}
  const y=new Date();y.setDate(y.getDate()+14);const z=new Date(y);z.setDate(z.getDate()+4);
  db.leaves.push({id:uid(),u:db.users[2].id,from:ld(y),to:ld(z),type:LT[0],status:'függőben',note:'Családi nyaralás'});
- db.wall.push({id:uid(),u:db.users[1].id,t:Date.now(),m:'Üdv mindenkinek! Itt olvashatjátok a fontos közleményeket.'});sv()}
+ db.wall.push(
+  {id:uid(),type:'post',u:db.users[1].id,t:Date.now()-3600000,m:'Üdv mindenkinek! Itt olvashatjátok a fontos közleményeket. Kérjük, olvassátok el és igazoljátok vissza!',reads:{[db.users[1].id]:Date.now()-3600000},acks:{}},
+  {id:uid(),type:'poll',u:db.users[1].id,t:Date.now(),m:'Karácsonyi Party 2026. december 22-én!\nKérem jelezze, aki szívesen részt venne:',opts:['Ott leszek','Nem leszek ott'],multi:false,reads:{[db.users[1].id]:Date.now()},votes:{}}
+ );
+ sv();
+}
 if(!db)demo();mig();
+
+/* Üzenőfal olvasatlan / visszaigazolatlan számlálója */
+function isWallPending(p){
+ if(!me)return false;
+ if(p.u===me.id)return false;
+ const isRead=!!(p.reads&&p.reads[me.id]);
+ if(!isRead)return true;
+ if(p.type==='poll'){
+  const v=p.votes&&p.votes[me.id];
+  return !(Array.isArray(v)?v.length>0:typeof v==='number');
+ }
+ return !(p.acks&&p.acks[me.id]);
+}
+function wallUnreadCount(){
+ if(!me||!db||!db.wall)return 0;
+ return db.wall.filter(isWallPending).length;
+}
+function markWallRead(){
+ if(!me||!db||!db.wall)return;
+ let changed=false;
+ const now=Date.now();
+ db.wall.forEach(p=>{
+  p.reads=p.reads||{};
+  if(!p.reads[me.id]){
+   p.reads[me.id]=now;
+   changed=true;
+  }
+ });
+ if(changed)sv();
+}
 
 function theme(){const u=me||{};document.documentElement.dataset.theme=u.theme||'light';
  document.documentElement.style.setProperty('--a',u.color||'#2f6f62')}
@@ -100,16 +146,33 @@ const out=()=>{me=null;qrBanner=null;login()};
 const NAV=[['dash','◧','Áttekintés'],['clock','⏱','Beléptetés'],['att','☰','Munkaidő'],['leave','☀','Szabadság'],['stats','▥','Statisztika','m'],['users','☺','Dolgozók','m'],['log','✎','Napló','a'],['wall','▤','Üzenőfal']];
 function shell(){
  const items=NAV.filter(n=>!n[3]||(n[3]==='a'?adm():mgr()));
+ const wBadge=wallUnreadCount();
  $('#app').innerHTML=`<div class="shell"><nav><div class="brand">${db.co.logo?`<img src="${db.co.logo}" alt="">`:''}<span>${esc(db.co.name)}</span></div>
- ${items.map(n=>`<a class="${n[0]===page?'on':''}" onclick="go('${n[0]}')"><span>${n[1]}</span><span class="nm">${n[2]}</span></a>`).join('')}</nav>
+ ${items.map(n=>`<a class="${n[0]===page?'on':''}" onclick="go('${n[0]}')"><span>${n[1]}</span><span class="nm">${n[2]}</span>${n[0]==='wall'&&wBadge>0?`<span class="nav-badge" title="${wBadge} olvasatlan / visszaigazolatlan üzenőfali bejegyzés">${wBadge}</span>`:''}</a>`).join('')}</nav>
  <main><div class="top np"><div><h1 id="ttl"></h1><div class="m">${esc(me.name)} · ${ROLE[me.role]}</div></div>
  <div class="tools"><input type="color" title="Egyedi szín" value="${me.color}" oninput="setC(this.value)">
  <button class="b g sm" onclick="setT()">${me.theme==='dark'?'☀ Világos':'☾ Sötét'}</button><button class="b g sm" onclick="out()">Kilépés</button></div></div><div id="v"></div></main></div>`;
  view()}
+function updateNavBadges(){
+ const wBadge=wallUnreadCount();
+ document.querySelectorAll('nav a').forEach(a=>{
+  if(a.getAttribute('onclick')?.includes("'wall'")){
+   let b=a.querySelector('.nav-badge');
+   if(wBadge>0){
+    if(!b){b=document.createElement('span');b.className='nav-badge';a.appendChild(b)}
+    b.textContent=wBadge;
+    b.title=`${wBadge} olvasatlan / visszaigazolatlan üzenőfali bejegyzés`;
+   }else if(b){
+    b.remove();
+   }
+  }
+ });
+}
 const go=p=>{page=p;if(p!=='clock')qrBanner=null;shell();scrollTo(0,0)};
 function setC(c){me.color=c;document.documentElement.style.setProperty('--a',c);sv()}
 function setT(){me.theme=me.theme==='dark'?'light':'dark';sv();theme();shell()}
 function view(){$('#ttl').textContent=NAV.find(n=>n[0]===page)[2];$('#v').innerHTML=V[page]();
+ updateNavBadges();
  if(page==='clock'&&adm()&&window.QRCode&&$('#qr'))new QRCode($('#qr'),{text:db.co.qr,width:200,height:200})}
 
 /* ---------- számítások és jóváhagyott szabadságok összefésülése ---------- */
@@ -512,6 +575,200 @@ const af=x=>{
 };
 const byD=(a,b)=>b.d.localeCompare(a.d)||(b.in||'00:00').localeCompare(a.in||'00:00');
 
+/* ---------- Üzenőfal segédek (szavazás + olvasás + visszaigazolás) ---------- */
+function renderWallForm(){
+ return `<div class="card np">
+  <div class="wall-tabs">
+   <button type="button" class="wall-tab ${wallMode==='post'?'on':''}" onclick="wallMode='post';view()">📢 Új közlemény</button>
+   <button type="button" class="wall-tab ${wallMode==='poll'?'on':''}" onclick="wallMode='poll';view()">📊 Szavazás indítása</button>
+  </div>
+  ${wallMode==='post'?`
+  <form onsubmit="return postWall(event,'post')">
+   <textarea name="m" rows="3" required placeholder="Írd ide a fontos közleményt (a dolgozók vissza tudják igazolni, hogy elolvasták és elfogadták)…"></textarea>
+   <button class="b" style="margin-top:.7rem">Közlemény közzététele</button>
+  </form>`:`
+  <form onsubmit="return postWall(event,'poll')">
+   <label style="margin-top:0">Szavazás kérdése / leírása</label>
+   <textarea name="m" rows="3" required placeholder="Pl.: Karácsonyi Party 2026. december 22-én!&#10;Kérem jelezze, aki szívesen részt venne:"></textarea>
+   <label>Válaszlehetőségek</label>
+   <div id="pollOpts">
+    <div class="poll-opt-row"><input name="opt" required value="Ott leszek" placeholder="1. opció"><button type="button" class="ib d" aria-label="Törlés" onclick="remPollOpt(this)">✕</button></div>
+    <div class="poll-opt-row"><input name="opt" required value="Nem leszek ott" placeholder="2. opció"><button type="button" class="ib d" aria-label="Törlés" onclick="remPollOpt(this)">✕</button></div>
+   </div>
+   <div style="display:flex;gap:.6rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:.4rem">
+    <button type="button" class="b g sm" onclick="addPollOpt()">+ Opció hozzáadása</button>
+    <label class="ck" style="margin:0;font-size:.88rem"><input type="checkbox" name="multi"> Több válasz is jelölhető</label>
+   </div>
+   <button class="b" style="margin-top:.8rem">Szavazás közzététele</button>
+  </form>`}
+ </div>`;
+}
+
+function addPollOpt(){
+ const box=$('#pollOpts');
+ if(!box)return;
+ const div=document.createElement('div');
+ div.className='poll-opt-row';
+ div.innerHTML=`<input name="opt" required placeholder="${box.children.length+1}. opció"><button type="button" class="ib d" aria-label="Törlés" onclick="remPollOpt(this)">✕</button>`;
+ box.appendChild(div);
+ div.querySelector('input').focus();
+}
+function remPollOpt(btn){
+ const box=btn.parentElement?.parentElement;
+ if(!box||box.children.length<=2)return toast('Legalább 2 válaszlehetőség szükséges');
+ btn.parentElement.remove();
+}
+
+function postWall(e,type){
+ e.preventDefault();
+ const f=e.target;
+ const item={
+  id:uid(),
+  type,
+  u:me.id,
+  t:Date.now(),
+  m:f.m.value.trim(),
+  reads:{[me.id]:Date.now()}
+ };
+ if(type==='poll'){
+  const opts=[...f.querySelectorAll('[name=opt]')].map(i=>i.value.trim()).filter(Boolean);
+  if(opts.length<2)return toast('Adj meg legalább 2 válaszlehetőséget'),false;
+  item.opts=opts;
+  item.multi=!!f.multi?.checked;
+  item.votes={};
+  log('Üzenőfal: új szavazás indítva');
+ }else{
+  item.acks={};
+  log('Üzenőfal: új közlemény közzétéve');
+ }
+ db.wall.push(item);
+ sv();view();toast(type==='poll'?'Szavazás közzétéve':'Közlemény közzétéve');
+ return false;
+}
+
+function ackPost(id){
+ const p=db.wall.find(x=>x.id===id);
+ if(!p)return;
+ p.reads=p.reads||{};
+ p.acks=p.acks||{};
+ const now=Date.now();
+ if(!p.reads[me.id])p.reads[me.id]=now;
+ p.acks[me.id]=now;
+ sv();view();toast('Visszaigazolás rögzítve');
+}
+
+function votePoll(id,idx){
+ const p=db.wall.find(x=>x.id===id);
+ if(!p||p.type!=='poll')return;
+ p.reads=p.reads||{};
+ p.votes=p.votes||{};
+ const now=Date.now();
+ if(!p.reads[me.id])p.reads[me.id]=now;
+ if(p.multi){
+  const cur=Array.isArray(p.votes[me.id])?[...p.votes[me.id]]:(typeof p.votes[me.id]==='number'?[p.votes[me.id]]:[]);
+  const pos=cur.indexOf(idx);
+  if(pos>=0)cur.splice(pos,1);else cur.push(idx);
+  if(cur.length)p.votes[me.id]=cur;else delete p.votes[me.id];
+ }else{
+  p.votes[me.id]=[idx];
+ }
+ sv();view();toast('Szavazatod rögzítve');
+}
+
+function renderWallPost(p,wasPending){
+ const isPoll=p.type==='poll';
+ const reads=p.reads||{};
+ const targetUsers=VU().filter(u=>u.active&&u.id!==p.u);
+ const readUsers=targetUsers.filter(u=>reads[u.id]);
+ const unreadUsers=targetUsers.filter(u=>!reads[u.id]);
+
+ let bodyHtml='';
+ if(isPoll){
+  const votes=p.votes||{};
+  const myRaw=votes[me.id];
+  const myVotes=Array.isArray(myRaw)?myRaw:(typeof myRaw==='number'?[myRaw]:[]);
+  const counts=p.opts.map((_,idx)=>Object.values(votes).filter(v=>Array.isArray(v)?v.includes(idx):v===idx).length);
+  const totalVoters=Object.keys(votes).filter(uid_=>Array.isArray(votes[uid_])?votes[uid_].length>0:typeof votes[uid_]==='number').length;
+  const totalTicks=counts.reduce((a,b)=>a+b,0);
+
+  bodyHtml=`<div class="poll-box">
+   ${p.opts.map((opt,idx)=>{
+    const c=counts[idx];
+    const pct=totalTicks?Math.round(c/totalTicks*100):0;
+    const voted=myVotes.includes(idx);
+    return `<button type="button" class="poll-choice ${voted?'voted':''}" onclick="votePoll('${p.id}',${idx})">
+     <span class="pfill" style="width:${pct}%"></span>
+     <span class="plbl">${voted?'✓ ':''}${esc(opt)}</span>
+     <span class="pcnt">${c} szavazat (${pct}%)</span>
+    </button>`;
+   }).join('')}
+   <div class="m" style="font-size:.8rem;margin-top:.15rem">Összesen <b>${totalVoters}</b> fő szavazott${p.multi?' · Több válasz is jelölhető':''}</div>
+  </div>`;
+ }else{
+  const acks=p.acks||{};
+  const myAck=acks[me.id];
+  bodyHtml=`<div class="ack-bar">
+   ${myAck?`<span class="ack-done">✓ Elolvastam, megértettem és elfogadtam (${fdt(myAck)})</span>`:
+   `<button type="button" class="b sm" onclick="ackPost('${p.id}')">✓ Elolvastam, megértettem és elfogadom</button>`}
+  </div>`;
+ }
+
+ let mgrHtml='';
+ if(mgr()){
+  if(isPoll){
+   const votes=p.votes||{};
+   const nonVoters=targetUsers.filter(u=>{
+    const v=votes[u.id];
+    return !(Array.isArray(v)?v.length>0:typeof v==='number');
+   });
+   mgrHtml=`<details class="mgr-stats">
+    <summary>📊 Megtekintések és szavazatok részletezése (Olvasta: ${readUsers.length}/${targetUsers.length} fő · Szavazott: ${targetUsers.length-nonVoters.length}/${targetUsers.length} fő) ▾</summary>
+    <div class="mgr-detail-grid">
+     ${p.opts.map((opt,idx)=>{
+      const voters=targetUsers.filter(u=>{
+       const v=votes[u.id];
+       return Array.isArray(v)?v.includes(idx):v===idx;
+      });
+      return `<div><b>„${esc(opt)}” (${voters.length} fő):</b>${voters.length?voters.map(u=>esc(u.name)).join(', '):'<span class="m">Még senki</span>'}</div>`;
+     }).join('')}
+     <div><b>Még nem szavazott (${nonVoters.length} fő):</b>${nonVoters.length?nonVoters.map(u=>esc(u.name)).join(', '):'<span class="m">Mindenki szavazott</span>'}</div>
+     <div><b>Elolvasta (${readUsers.length} fő):</b>${readUsers.length?readUsers.map(u=>`${esc(u.name)} <span class="m">(${fdt(reads[u.id])})</span>`).join(', '):'<span class="m">Még senki</span>'}</div>
+     ${unreadUsers.length?`<div><b>Még nem olvasta (${unreadUsers.length} fő):</b>${unreadUsers.map(u=>esc(u.name)).join(', ')}</div>`:''}
+    </div>
+   </details>`;
+  }else{
+   const acks=p.acks||{};
+   const ackedUsers=targetUsers.filter(u=>acks[u.id]);
+   const unackedUsers=targetUsers.filter(u=>!acks[u.id]);
+   mgrHtml=`<details class="mgr-stats">
+    <summary>👁 Olvasás és visszaigazolás állapota (Olvasta: ${readUsers.length}/${targetUsers.length} · Visszaigazolta: ${ackedUsers.length}/${targetUsers.length}) ▾</summary>
+    <div class="mgr-detail-grid">
+     <div><b>✓ Visszaigazolta és elfogadta (${ackedUsers.length} fő):</b>${ackedUsers.length?ackedUsers.map(u=>`${esc(u.name)} <span class="m">(${fdt(acks[u.id])})</span>`).join(', '):'<span class="m">Még senki</span>'}</div>
+     <div><b>⏳ Elolvasta, de még nem igazolta vissza (${readUsers.filter(u=>!acks[u.id]).length} fő):</b>${readUsers.filter(u=>!acks[u.id]).length?readUsers.filter(u=>!acks[u.id]).map(u=>`${esc(u.name)} <span class="m">(${fdt(reads[u.id])})</span>`).join(', '):'<span class="m">Nincs ilyen</span>'}</div>
+     <div><b>Még nem olvasta (${unreadUsers.length} fő):</b>${unreadUsers.length?unreadUsers.map(u=>esc(u.name)).join(', '):'<span class="m">Mindenki elolvasta</span>'}</div>
+    </div>
+   </details>`;
+  }
+ }
+
+ return `<div class="card post ${wasPending?'unread-post':''}">
+  <div class="ph">
+   <div>
+    <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap">
+     <b>${esc(U(p.u).name)}</b>
+     <span class="tag ${isPoll?'lv':''}">${isPoll?'📊 Szavazás':'📢 Közlemény'}</span>
+     ${wasPending?'<span class="tag wa">Új / Teendő</span>':''}
+    </div>
+    <div class="m">${fdt(p.t)}${p.ed?' · szerkesztve':''}</div>
+   </div>
+   ${mgr()?`<div style="white-space:nowrap"><button class="ib" aria-label="Szerkesztés" onclick="editP('${p.id}')">✎</button><button class="ib d" aria-label="Törlés" onclick="delP('${p.id}')">🗑</button></div>`:''}
+  </div>
+  <p>${esc(p.m).replace(/\n/g,'<br>')}</p>
+  ${bodyHtml}
+  ${mgrHtml}
+ </div>`;
+}
+
 /* ---------- nézetek ---------- */
 const V={
 dash(){const t=td(),act=db.att.filter(a=>a.d===t);
@@ -663,10 +920,13 @@ users(){return `<div style="margin-bottom:1rem;display:flex;gap:.5rem;flex-wrap:
 
 log(){const L=slice('g',db.log);return `<div class="card"><h2>Módosítások naplója</h2>${L.map(l=>`<div class="pr"><div><b>${esc(l.by)}</b><div>${esc(l.m)}</div></div><span class="m">${typeof l.t==='number'?fdt(l.t):esc(l.t)}</span></div>`).join('')||'<p class="m">Még nincs módosítás.</p>'}${pager('g',db.log.length)}</div>`},
 
-wall(){return `${mgr()?`<div class="card np"><h2>Új közlemény</h2><form onsubmit="return post(event)"><textarea name="m" rows="3" required placeholder="Írd ide az információt…"></textarea><button class="b" style="margin-top:.7rem">Közzététel</button></form></div>`:''}
- ${[...db.wall].sort((a,b)=>b.t-a.t).map(p=>`<div class="card post"><div class="ph"><div><b>${esc(U(p.u).name)}</b><div class="m">${fdt(p.t)}${p.ed?' · szerkesztve':''}</div></div>
- ${mgr()?`<div style="white-space:nowrap"><button class="ib" aria-label="Szerkesztés" onclick="editP('${p.id}')">✎</button><button class="ib d" aria-label="Törlés" onclick="delP('${p.id}')">🗑</button></div>`:''}</div>
- <p>${esc(p.m).replace(/\n/g,'<br>')}</p></div>`).join('')||'<div class="card m">Még nincs közlemény.</div>'}`}};
+wall(){
+ const pendingMap=new Map(db.wall.map(p=>[p.id,isWallPending(p)]));
+ markWallRead();
+ const posts=[...db.wall].sort((a,b)=>b.t-a.t);
+ return `${mgr()?renderWallForm():''}
+ ${posts.map(p=>renderWallPost(p,pendingMap.get(p.id))).join('')||'<div class="card m">Még nincs közlemény.</div>'}`;
+}};
 
 /* ---------- műveletek ---------- */
 const closeD=()=>$('#dlg').close();
@@ -843,9 +1103,9 @@ function togU(id){const u=U(id);if(!canEd(u))return;u.active=!u.active;log(`${u.
 function delU(id){const u=U(id);if(!canEd(u)||!confirm('Törlöd a dolgozót: '+u.name+'?'))return;log('Törölt felhasználó: '+u.name);db.users=db.users.filter(x=>x.id!==id);view()}
 function newLogo(i){const r=new FileReader();r.onload=()=>{db.co.logo=r.result;log('Céges logó cserélve');shell()};r.readAsDataURL(i.files[0])}
 
-function post(e){e.preventDefault();db.wall.push({id:uid(),u:me.id,t:Date.now(),m:e.target.m.value});log('Üzenőfal: új közlemény');view();toast('Közzétéve');return false}
 function editP(id){const p=db.wall.find(x=>x.id===id);
- $('#dlg').innerHTML=`<form onsubmit="return saveP(event,'${id}')"><h2>Közlemény szerkesztése</h2><textarea name="m" rows="6" required>${esc(p.m)}</textarea>${acts}</form>`;$('#dlg').showModal()}
-function saveP(e,id){e.preventDefault();const p=db.wall.find(x=>x.id===id);p.m=e.target.m.value;p.ed=1;log('Üzenőfal: közlemény szerkesztve');closeD();view();return false}
-function delP(id){if(!confirm('Törlöd a közleményt?'))return;db.wall=db.wall.filter(x=>x.id!==id);log('Üzenőfal: közlemény törölve');view()}
+ if(!p)return;
+ $('#dlg').innerHTML=`<form onsubmit="return saveP(event,'${id}')"><h2>${p.type==='poll'?'Szavazás szerkesztése':'Közlemény szerkesztése'}</h2><textarea name="m" rows="6" required>${esc(p.m)}</textarea>${acts}</form>`;$('#dlg').showModal()}
+function saveP(e,id){e.preventDefault();const p=db.wall.find(x=>x.id===id);p.m=e.target.m.value;p.ed=1;log('Üzenőfal: bejegyzés szerkesztve');sv();closeD();view();return false}
+function delP(id){if(!confirm('Törlöd a bejegyzést?'))return;db.wall=db.wall.filter(x=>x.id!==id);log('Üzenőfal: bejegyzés törölve');sv();view()}
 login();
