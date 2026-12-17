@@ -1,0 +1,35 @@
+/* Nyelvváltó (HU / DE) külön stíluslap */
+.lang-sw{
+ display:inline-flex;
+ border:1px solid var(--l);
+ border-radius:10px;
+ overflow:hidden;
+ background:var(--s2);
+ vertical-align:middle
+}
+.lang-sw button{
+ border:0;
+ background:transparent;
+ padding:.35rem .65rem;
+ cursor:pointer;
+ font-size:.82rem;
+ font-weight:600;
+ color:var(--m);
+ min-height:36px;
+ transition:background .15s ease,color .15s ease
+}
+.lang-sw button:hover{
+ color:var(--t)
+}
+.lang-sw button.on{
+ background:var(--a);
+ color:#fff
+}
+.auth .lang-wrap{
+ display:flex;
+ justify-content:flex-end;
+ margin-bottom:.6rem
+}
+@media print{
+ .lang-sw,.lang-wrap{display:none!important}
+}
